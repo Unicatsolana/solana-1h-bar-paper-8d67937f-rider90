@@ -124,7 +124,16 @@ def on_batch(state, batch):
             cash -= spend
             signal_entries += 1
 
-    # Guardrail fallback: few small dip buys late if trades would fall short.
+    # Guardrail fallback, checked only at local bars 60 and 66: projected
+    # trades are fills so far plus open positions (each still owes a sell)
+    # plus pending buys. If that total is under the 8-trade guardrail, buy
+    # ceil(need / 2) of the deepest 24-bar dips not already held or pending,
+    # at 2% of equity each (cash-capped, skipped under $50): each fallback
+    # round trip should add a buy fill and, via the exit rules above
+    # (8-bar time stop, forced sell from local bar 69), a sell fill, so
+    # half the shortfall in new positions covers the guardrail without
+    # opening more late exposure than the shortfall requires. The bar-66
+    # recheck tops up only if fills by then still leave projected under 8.
     if local in FB_BARS:
         projected = fills_done + len(state.positions) + len(pending_buy)
         need = 8 - projected
